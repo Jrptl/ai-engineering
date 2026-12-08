@@ -13,20 +13,24 @@ if not my_api_key:
 client = Groq(api_key=my_api_key)
 
 model = "openai/gpt-oss-120b"
+
+# User Role
 role = "user"
-
-prompt = "Who is Krishna?"
-
+prompt = "I am founder of a fintech company. I am searching for a name for my company. could you suggest me a good name for my startup ?"
 message = {
     "role": role,
     "content": prompt
 }
 
-messages = [message]
+## System Role
+sys_message = {
+    "role": "system",
+    "content": "You are a brand manager who suggests name for my company. name should be in one word. suggest only one name"
+}
 
-response = client.chat.completions.create(model=model, messages=messages)
-
-print("Response : ")
+messages = [sys_message, message]
+# Temperature by default is 0 meaning safe. range is [0,2]
+response = client.chat.completions.create(model=model, messages=messages, temperature=2)
 
 answer = response.choices[0].message.content
 print(answer)

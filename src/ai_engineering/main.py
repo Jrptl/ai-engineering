@@ -14,23 +14,24 @@ client = Groq(api_key=my_api_key)
 
 model = "openai/gpt-oss-120b"
 
-# User Role
-role = "user"
-prompt = "I am founder of a fintech company. I am searching for a name for my company. could you suggest me a good name for my startup ?"
-message = {
-    "role": role,
-    "content": prompt
-}
+prompt1 = "Hi!"
+prompt2 = "Explain me Stock Marketing under 100 words"
+prompt3 = "Write an essay on cow"
 
-## System Role
-sys_message = {
-    "role": "system",
-    "content": "You are a brand manager who suggests name for my company. name should be in one word. suggest only one name"
-}
+prompts = [prompt1, prompt2, prompt3]
 
-messages = [sys_message, message]
-# Temperature by default is 0 meaning safe. range is [0,2]
-response = client.chat.completions.create(model=model, messages=messages, temperature=2)
-
-answer = response.choices[0].message.content
-print(answer)
+for p in prompts:
+    message = {
+        "role": "user",
+        "content": p
+    }
+    messages = [message]
+    response = client.chat.completions.create(model=model, messages=messages, max_tokens=500)
+    usage = response.usage
+    
+    print("Usage : ")
+    print("Prompt Token : ", usage.prompt_tokens)
+    print("Completion Token : ", usage.completion_tokens)
+    print("Total Token : ", usage.total_tokens)
+    print("Finish Reason : ", response.choices[0].finish_reason)
+    print("- - - - - - - - ")

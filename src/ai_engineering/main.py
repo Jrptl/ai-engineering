@@ -13,53 +13,32 @@ if not my_api_key:
 client = Groq(api_key=my_api_key)
 model = "openai/gpt-oss-120b"
 
-class Ticket(BaseModel):
-    name: str
-    email: str
-    issue: str
+def llm_ans(prompt):
+    message={
+        "role":"user",
+        "content": prompt
+    }
+    messages=[message]
+    response=client.chat.completions.create(model=model, messages=messages)
+    ans=response.choices[0].message.content
+    return ans
 
-schema = Ticket.model_json_schema()
-response_format = {
-    "type": "json_object",
-}
 
-## system prompt
-system_prompt = f'''
-    Extract the personal information from the ticket strictly based on this schema and give me the output in json format.
-    {schema}
-'''
+bad_prompt="""
+#ROLE:
+You are a support assistant at a mobile/laptop company
+#TASK
+You have to classify the issue in a category
+#CONSTRAINT
+You have to classify the issue in one of three categories namely billing, technical, return.
+#OUTPUT FORMAT
+Your answer should be in one word only. The one word shoud be one of the categories given in constraints
+#Example
+For instance if a user compalin says he wants a refund then the category is Return
+#FALLBACK
+If the issue is unrelated to any of the categories mentioned in constraints, then the answer should be OTHER
+This is a user complaint:
+I do not get discount on my laptop when i bought.
+"""
 
-message_system = {
-    "role": "system",
-    "content": system_prompt
-}
-
-# user complain
-complaint_text = """Hi, This is Jay Patel. I have purchased an iPhone, which is not working. 
-I am from Gujarat. My email id is jrptl111299@gmail.com and phone no is 9898979796."""
-
-prompt = f'''
-This is a customer ticket. Please extract the personal information from this.
-{complaint_text}
-'''
-
-message = {
-    "role": "user",
-    "content": prompt
-}
-
-messages = [message_system, message]
-
-# LLM 
-response = client.chat.completions.create(model=model,messages=messages, response_format= response_format)
-answer = response.choices[0].message.content
-
-## JSON to raw data
-import json
-raw_json = answer
-data_file = json.loads(raw_json)
-ticket = Ticket(**data_file)
-
-print(ticket.name)
-print(ticket.email)
-print(ticket.issue)
+print(llm_ans(bad_prompt))

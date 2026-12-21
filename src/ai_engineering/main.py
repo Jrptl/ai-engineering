@@ -2,7 +2,8 @@ import os
 from pathlib import Path 
 from dotenv import load_dotenv
 from groq import Groq
-from pydantic import BaseModel
+import re
+from time import sleep
 
 load_dotenv()
 
@@ -13,32 +14,152 @@ if not my_api_key:
 client = Groq(api_key=my_api_key)
 model = "openai/gpt-oss-120b"
 
-def llm_ans(prompt):
-    message={
-        "role":"user",
-        "content": prompt
-    }
-    messages=[message]
-    response=client.chat.completions.create(model=model, messages=messages)
-    ans=response.choices[0].message.content
-    return ans
+def get_product_price(product):
+    if product == 'iPhone 17':
+        return 1000
+    elif product == "iPhone 15":
+        return 500
+    else:
+        return 0
+    
+def calculator(expression):
+    try:
+        return eval(expression)
+    except:
+        return "calc error!"
 
+tools = {
+    "get_product_price": get_product_price,
+    "calculator": calculator
+}
+system_prompt = """
+You are a shopping assistant.
 
-bad_prompt="""
-#ROLE:
-You are a support assistant at a mobile/laptop company
-#TASK
-You have to classify the issue in a category
-#CONSTRAINT
-You have to classify the issue in one of three categories namely billing, technical, return.
-#OUTPUT FORMAT
-Your answer should be in one word only. The one word shoud be one of the categories given in constraints
-#Example
-For instance if a user compalin says he wants a refund then the category is Return
-#FALLBACK
-If the issue is unrelated to any of the categories mentioned in constraints, then the answer should be OTHER
-This is a user complaint:
-I do not get discount on my laptop when i bought.
+You have these tools:
+
+get_product_price(product)
+calculator(expression)
+IMPORTANT:
+Call tools exactly like these examples:
+
+Action: get_product_price("iPhone 17")
+Action: calculator("5000 - 1000")
+
+Never write:
+get_product_price(product="iPhone 17")
+
+Never write:
+calculator(expression="5000 - 1000")
+Follow these rules:
+
+1. Decide what you need to do next.
+2. Call ONLY ONE tool at a time.
+3. After writing an Action, STOP immediately.
+4. Never guess or invent a tool result.
+5. Wait until you receive an Observation.
+6. Then decide your next action.
+7. When the task is complete, give the Final Answer.
+8. Do not use other tools for price guessing.
+
+Format:
+
+Thought: what you need to do
+Action: tool_name(argument)
+
+When finished:
+
+Final Answer: your answer
 """
 
-print(llm_ans(bad_prompt))
+def run_agent(question):
+
+    messages = [
+        {
+            "role": "system",
+            "content": system_prompt
+        },
+        {
+            "role": "user",
+            "content": question
+        }
+    ]
+
+    for step in range(5):
+
+        print("\n------------------")
+        print("STEP", step + 1)
+        print("------------------")
+
+        response = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            temperature=0
+        )
+
+        answer = response.choices[0].message.content
+
+        print(answer)
+
+        # Agent has finished
+        if "Final Answer:" in answer:
+            break
+
+
+        # Find the Action
+        match = re.search(
+            r"Action:\s*(\w+)\((.*?)\)",
+            answer
+        )
+
+
+        if match:
+
+            tool_name = match.group(1)
+
+            tool_input = match.group(2)
+
+            tool_input = tool_input.strip()
+
+            tool_input = tool_input.strip('"')
+
+
+            # Run the tool
+            if tool_name in tools:
+
+                tool = tools[tool_name]
+
+                observation = tool(tool_input)
+
+            else:
+
+                observation = "Tool not found"
+
+
+            print(
+                "Observation:",
+                observation
+            )
+
+
+            # Add LLM response to memory
+            messages.append({
+                "role": "assistant",
+                "content": answer
+            })
+
+
+            # Give tool result back to LLM
+            messages.append({
+                "role": "user",
+                "content":
+                    "Observation: "
+                    + str(observation)
+            })
+            sleep(5)
+
+
+
+prompt="""
+can you find the price difference of iphone 17 and iphone 15?
+"""
+run_agent(prompt)

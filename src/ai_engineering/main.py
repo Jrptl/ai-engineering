@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from groq import Groq
 import re
 from time import sleep
+from pydantic import BaseModel, Field, ConfigDict
 
 load_dotenv()
 
@@ -14,152 +15,122 @@ if not my_api_key:
 client = Groq(api_key=my_api_key)
 model = "openai/gpt-oss-120b"
 
-def get_product_price(product):
-    if product == 'iPhone 17':
-        return 1000
-    elif product == "iPhone 15":
-        return 500
+class UserFeatScore(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    score: int
+    selected: bool
+    verdict: str
+
+JD="""
+We are hiring a Backend Python Developer.
+
+Requirements:
+- Strong Python
+- FastAPI or Django
+- PostgreSQL
+- Docker
+- AWS
+- REST APIs
+- 2+ years of experience
+"""
+RESUME="""
+Name: Rahul Sharma
+
+Experience:
+3 years as a Software Developer.
+
+Skills:
+Python, FastAPI, MySQL, Docker,
+REST APIs, Git
+
+Projects:
+Built a food delivery backend using
+FastAPI and MySQL.
+
+Deployed applications using Docker.
+"""
+
+def ask_llm(system_prompt, user_prompt, response_format = None):
+    sys_msg={
+        "role": "system",
+        "content": system_prompt
+    }
+    user_msg={
+        "role": "user",
+        "content": user_prompt
+    }
+    messages=[sys_msg, user_msg]
+    resposne = None
+    if response_format is None:
+        resposne=client.chat.completions.create(model=model, messages=messages)
     else:
-        return 0
-    
-def calculator(expression):
-    try:
-        return eval(expression)
-    except:
-        return "calc error!"
+        resposne=client.chat.completions.create(model=model, messages=messages,response_format=response_format)
+    answer=resposne.choices[0].message.content
+    return answer
 
-tools = {
-    "get_product_price": get_product_price,
-    "calculator": calculator
+
+def step1_res_extract(RESUME):
+    print("STEP 1")
+    system_prompt="""
+    You are a professional HR assistant. Extract the skills from the candidates resume provided.
+    Only return the skills no other information. Do not invent any skillsby yourself.
+    Output Format:
+    Skills should be separated by commas. Just return comma separated skills do not return any other filler information
+    """
+    user_prompt=f"""
+    Extract the skills from this resume
+    {RESUME}
+    """
+    return ask_llm(system_prompt, user_prompt)
+
+def step2_JD_extract(JD):
+    print("step2")
+    system_prompt="""
+    You are a professional HR assistant. Extract the skills from the Job description  provided.
+    Only return the skills no other information. Do not invent any skills by yourself.
+    Output Format:
+    Skills should be separated by commas. Just return comma separated skills do not return any other filler information
+    """
+    user_prompt=f"""
+    Extract the skills from this JD
+    {JD}
+    """
+    return ask_llm(system_prompt, user_prompt)
+
+def step3_match(candidate,jd, response_format):
+    print("step3")
+    system_prompt=f"""
+    You are a professional HR assistant. compare the skills of candidate and the skills required in the JD and produce a final score between
+    1 and 100. also produce a short verdict whther the candidate is a good fit for the role.
+    """
+    user_prompt=f"""
+    Compare and matc h the skills
+    JD:
+    {jd}
+    Candidate:
+    {candidate}
+    """
+    return ask_llm(system_prompt, user_prompt, response_format)
+
+candidate=step1_res_extract(RESUME)
+print(candidate)
+sleep(2)
+jd=step2_JD_extract(JD)
+print(jd)
+sleep(2)
+response_format = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "user_feat_score",
+        "strict": True,
+        "schema": UserFeatScore.model_json_schema()
+    }
 }
-system_prompt = """
-You are a shopping assistant.
+result=step3_match(candidate,jd, response_format)
 
-You have these tools:
+import json
 
-get_product_price(product)
-calculator(expression)
-IMPORTANT:
-Call tools exactly like these examples:
-
-Action: get_product_price("iPhone 17")
-Action: calculator("5000 - 1000")
-
-Never write:
-get_product_price(product="iPhone 17")
-
-Never write:
-calculator(expression="5000 - 1000")
-Follow these rules:
-
-1. Decide what you need to do next.
-2. Call ONLY ONE tool at a time.
-3. After writing an Action, STOP immediately.
-4. Never guess or invent a tool result.
-5. Wait until you receive an Observation.
-6. Then decide your next action.
-7. When the task is complete, give the Final Answer.
-8. Do not use other tools for price guessing.
-
-Format:
-
-Thought: what you need to do
-Action: tool_name(argument)
-
-When finished:
-
-Final Answer: your answer
-"""
-
-def run_agent(question):
-
-    messages = [
-        {
-            "role": "system",
-            "content": system_prompt
-        },
-        {
-            "role": "user",
-            "content": question
-        }
-    ]
-
-    for step in range(5):
-
-        print("\n------------------")
-        print("STEP", step + 1)
-        print("------------------")
-
-        response = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            temperature=0
-        )
-
-        answer = response.choices[0].message.content
-
-        print(answer)
-
-        # Agent has finished
-        if "Final Answer:" in answer:
-            break
-
-
-        # Find the Action
-        match = re.search(
-            r"Action:\s*(\w+)\((.*?)\)",
-            answer
-        )
-
-
-        if match:
-
-            tool_name = match.group(1)
-
-            tool_input = match.group(2)
-
-            tool_input = tool_input.strip()
-
-            tool_input = tool_input.strip('"')
-
-
-            # Run the tool
-            if tool_name in tools:
-
-                tool = tools[tool_name]
-
-                observation = tool(tool_input)
-
-            else:
-
-                observation = "Tool not found"
-
-
-            print(
-                "Observation:",
-                observation
-            )
-
-
-            # Add LLM response to memory
-            messages.append({
-                "role": "assistant",
-                "content": answer
-            })
-
-
-            # Give tool result back to LLM
-            messages.append({
-                "role": "user",
-                "content":
-                    "Observation: "
-                    + str(observation)
-            })
-            sleep(5)
-
-
-
-prompt="""
-can you find the price difference of iphone 17 and iphone 15?
-"""
-run_agent(prompt)
+data = json.loads(result)
+print(data['score'])
+print(data['selected'])
+print(data['verdict'])
